@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html>
+<head>
+
+<meta charset="utf-8">
+<title>Tutor Map Pro V6</title>
+
+<link rel="stylesheet"
+href="https://unpkg.com/leaflet/dist/leaflet.css"/>
+
+<link rel="stylesheet"
+href="https://unpkg.com/leaflet.markercluster/dist/MarkerCluster.css"/>
+
+<style>
+
+body{
+margin:0;
+font-family:Arial;
+}
+
+#map{
+height:100vh;
+}
+
+#panel{
+
+position:absolute;
+top:10px;
+left:50%;
+transform:translateX(-50%);
+
+z-index:999;
+
+background:white;
+padding:12px;
+
+border-radius:8px;
+box-shadow:0 4px 12px rgba(0,0,0,0.2);
+}
+
+#search{
+
+width:280px;
+padding:8px;
+font-size:14px;
+}
+
+#suggestions{
+
+background:white;
+border:1px solid #ddd;
+max-height:200px;
+overflow-y:auto;
+margin-top:4px;
+}
+
+.sug{
+
+padding:6px;
+cursor:pointer;
+
+}
+
+.sug:hover{
+
+background:#f0f0f0;
+
+}
+
+</style>
+
+</head>
+
+<body>
+
+<div id="panel">
+
+<input id="search" placeholder="Nhập địa chỉ lớp học">
+
+<div id="suggestions"></div>
+
+</div>
+
+<div id="map"></div>
+
+<script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+
+<script src="https://unpkg.com/leaflet.markercluster/dist/leaflet.markercluster.js"></script>
+
+<script>
+
+let map=L.map("map").setView([10.7769,106.7009],12)
+
+L.tileLayer(
+
+"https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
+
+{maxZoom:19}
+
+).addTo(map)
+
+let userMarker
+let routeLine
+
+// cluster để 5000 marker không lag
+
+let cluster=L.markerClusterGroup()
+
+let tutors=[]
+
+const subjects=["Toán","Anh","Lý","Hóa"]
+
+// tạo 2000 gia sư
+
+for(let i=0;i<2000;i++){
+
+let lat=10.70+Math.random()*0.2
+let lng=106.60+Math.random()*0.2
+
+let subject=subjects[Math.floor(Math.random()*subjects.length)]
+
+let marker=L.marker([lat,lng])
+
+marker.data={
+
+name:"Gia sư "+i,
+subject:subject,
+lat:lat,
+lng:lng
+
+}
+
+marker.on("click",()=>{
+
+if(!userMarker){
+
+alert("Hãy nhập địa chỉ trước")
+
+return
+
+}
+
+drawRoute(userMarker.getLatLng(),marker.getLatLng())
+
+})
+
+cluster.addLayer(marker)
+
+tutors.push(marker)
+
+}
+
+map.addLayer(cluster)
+
+
+// AUTOCOMPLETE SEARCH
+
+const input=document.getElementById("search")
+
+const sug=document.getElementById("suggestions")
+
+input.addEventListener("input",async ()=>{
+
+let q=input.value
+
+if(q.length<3){
+
+sug.innerHTML=""
+
+return
+
+}
+
+let url=`https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=5`
+
+let res=await fetch(url)
+
+let data=await res.json()
+
+sug.innerHTML=""
+
+data.features.forEach(p=>{
+
+let name=p.properties.name||""
+let city=p.properties.city||""
+let district=p.properties.district||""
+
+let full=name+" "+district+" "+city
+
+let div=document.createElement("div")
+
+div.className="sug"
+
+div.innerText=full
+
+div.onclick=()=>{
+
+let lat=p.geometry.coordinates[1]
+let lng=p.geometry.coordinates[0]
+
+if(userMarker) map.removeLayer(userMarker)
+
+userMarker=L.marker([lat,lng]).addTo(map)
+
+map.setView([lat,lng],16)
+
+sug.innerHTML=""
+input.value=full
+
+}
+
+sug.appendChild(div)
+
+})
+
+})
+
+
+// ROUTE
+
+async function drawRoute(start,end){
+
+if(routeLine) map.removeLayer(routeLine)
+
+let url=`https://router.project-osrm.org/route/v1/driving/${start.lng},${start.lat};${end.lng},${end.lat}?overview=full&geometries=geojson`
+
+let res=await fetch(url)
+
+let data=await res.json()
+
+let coords=data.routes[0].geometry.coordinates
+
+let latlngs=coords.map(c=>[c[1],c[0]])
+
+routeLine=L.polyline(latlngs,{color:"blue"}).addTo(map)
+
+map.fitBounds(routeLine.getBounds())
+
+}
+
+</script>
+
+</body>
+</html>
